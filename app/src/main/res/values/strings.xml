@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AutoClose</string>
+    <string name="service_desc">Chỉ biết app nào đang mở để tính giờ và bấm Home khi hết giờ. Không đọc nội dung màn hình.</string>
+</resources>
