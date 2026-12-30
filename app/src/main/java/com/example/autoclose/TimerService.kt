@@ -135,7 +135,7 @@ class TimerService : AccessibilityService() {
             }
             val fg = foreground()
             if (fg != lastFg) {
-                BlackBox.log("Trước mặt: " + (fg ?: "(không rõ)") + "  [" + why + "]")
+                BlackBox.logV("Trước mặt: " + (fg ?: "(không rõ)") + "  [" + why + "]")
                 lastFg = fg
             }
             if (fg == null || fg in ignored) return
@@ -189,7 +189,7 @@ class TimerService : AccessibilityService() {
         prefs.edit().remove("s_pkg").remove("s_start").remove("s_seen").apply()
     }
 
-    // ---- Hết giờ: dừng media → Home → kill ----
+    // ---- Hết giờ: dừng media → Home → kill → kiểm tra lại âm thanh ----
     private fun fire(pkg: String, elapsed: Long) {
         val now = System.currentTimeMillis()
         BlackBox.log(
@@ -221,12 +221,44 @@ class TimerService : AccessibilityService() {
                         "; còn phát âm thanh: " + audio().isMusicActive
                 )
                 releaseFocus()
-                BlackBox.log("Hoàn tất đóng $pkg")
             }
         }, 5000L)
+
+        // Kiểm tra lại sau 10s, 30s, 60s: còn tiếng thì pause + kill tiếp
+        val settled = booleanArrayOf(false)
+        var n = 3
+        for (d in longArrayOf(10_000L, 30_000L, 60_000L)) {
+            val kn = n
+            n++
+            handler.postDelayed({
+                step("Kiểm tra lại +${d / 1000}s") { recheck(pkg, d / 1000, kn, settled) }
+            }, d)
+        }
+    }
+
+    private fun recheck(pkg: String, secs: Long, killNo: Int, settled: BooleanArray) {
+        if (settled[0]) return
+        if (foreground() == pkg) {
+            settled[0] = true
+            BlackBox.log("+${secs}s: bạn đã mở lại $pkg → dừng kiểm tra")
+            return
+        }
+        if (!audio().isMusicActive) {
+            settled[0] = true
+            BlackBox.log("+${secs}s: âm thanh đã tắt → xong")
+            return
+        }
+        BlackBox.log("+${secs}s: VẪN CÒN âm thanh → pause và kill $pkg lại")
+        pauseMedia()
+        kill(pkg, killNo)
+        handler.postDelayed({ step("Nhả audio focus") { releaseFocus() } }, 3000L)
+        if (secs >= 60L) {
+            BlackBox.log("+${secs}s: vẫn còn âm thanh sau lần kiểm tra cuối (có thể do app khác hoặc hệ thống)")
+        }
     }
 
     private fun pauseMedia() = step("Tạm dừng media") {
+        releaseFocus()
         val am = audio()
         am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE))
         am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE))
